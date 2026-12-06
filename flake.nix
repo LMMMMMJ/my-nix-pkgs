@@ -83,6 +83,8 @@
           baidupcs-go = final.callPackage ./pkgs/baidupcs-go { };
           ruijie-sslvpn-cli = final.callPackage ./pkgs/ruijie-sslvpn-cli { };
           rqdata-proxy-tools = final.callPackage ./pkgs/rqdata-proxy-tools { };
+          claude-cage-server = final.callPackage ./pkgs/claude-cage-server { };
+          claude-cage-engine = final.callPackage ./pkgs/claude-cage-engine { };
           collie = final.callPackage ./pkgs/collie { };
           herdr = let
             toolchain = (inputs.rust-overlay.lib.mkRustBin { } final).stable."1.96.1".minimal;
@@ -142,7 +144,7 @@
         } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           inherit (pkgs) herdr-ssh-shell;
         } // pkgs.lib.optionalAttrs (system == "x86_64-linux") {
-          inherit (pkgs) ruijie-sslvpn-cli rqdata-proxy-tools;
+          inherit (pkgs) ruijie-sslvpn-cli rqdata-proxy-tools claude-cage-server claude-cage-engine;
         };
       });
 }
