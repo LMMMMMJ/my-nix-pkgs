@@ -1,0 +1,36 @@
+diff --git a/internal/cage/guest-services.sh b/internal/cage/guest-services.sh
+index 91f8cba..ef108c9 100644
+--- a/internal/cage/guest-services.sh
++++ b/internal/cage/guest-services.sh
+@@ -6,6 +6,8 @@ done
+ # gnome-keyring and gdbus (libglib2.0-bin) unlock the keyring of an account's
+ # standalone browser, which runs without Claude Desktop installed (#1509).
+ if ! command -v ip >/dev/null || ! test -x /usr/sbin/iptables || ! command -v Xtigervnc >/dev/null || ! command -v openbox >/dev/null || ! command -v xrandr >/dev/null || ! command -v xdotool >/dev/null || ! command -v ibus-daemon >/dev/null || ! command -v gnome-keyring-daemon >/dev/null || ! command -v gdbus >/dev/null || ! /usr/bin/python3 -c 'import gi; gi.require_version("IBus", "1.0"); gi.require_version("Gtk", "3.0")' 2>/dev/null; then
++  # Cloud images discard APT lists. Refresh them before adding dependencies.
++  sudo env DEBIAN_FRONTEND=noninteractive APT_CONFIG="${CAGE_APT_CONFIG:-/dev/null}" apt-get update </dev/null
+   sudo env DEBIAN_FRONTEND=noninteractive APT_CONFIG="${CAGE_APT_CONFIG:-/dev/null}" apt-get install -y --no-install-recommends tigervnc-standalone-server tigervnc-tools openbox x11-xserver-utils xdotool libgtk-3-0 ibus ibus-gtk3 gir1.2-ibus-1.0 gir1.2-gtk-3.0 python3-gi python3-xlib xsettingsd iproute2 iptables gnome-keyring libglib2.0-bin
+ fi
+ sudo install -d -m 0755 /usr/local/share
+diff --git a/internal/cage/guest_services_dependencies_test.go b/internal/cage/guest_services_dependencies_test.go
+index 77a9b50..68bd528 100644
+--- a/internal/cage/guest_services_dependencies_test.go
++++ b/internal/cage/guest_services_dependencies_test.go
+@@ -38,7 +38,7 @@ func TestGuestServicesInstallAccountBrowserKeyringTools(t *testing.T) {
+ 			tools := map[string]string{
+ 				// Drops `env NAME=value…` and runs the command.
+ 				"sudo":    `shift; while case "$1" in *=*) true ;; *) false ;; esac; do shift; done; exec "$@"`,
+-				"apt-get": `printf '%s\n' "$*" > "$FIXTURE/apt"`,
++				"apt-get": `printf '%s\n' "$*" >> "$FIXTURE/apt"; if [ "$1" = update ]; then : > "$FIXTURE/index"; else test -f "$FIXTURE/index"; fi`,
+ 			}
+ 			for _, name := range []string{"ip", "iptables", "Xtigervnc", "openbox", "xrandr", "xdotool", "ibus-daemon", "python3", "gnome-keyring-daemon", "gdbus"} {
+ 				if name != tc.missing {
+@@ -63,6 +63,9 @@ func TestGuestServicesInstallAccountBrowserKeyringTools(t *testing.T) {
+ 			if installed := err == nil; installed != tc.install {
+ 				t.Fatalf("apt-get ran=%t, want %t: %s", installed, tc.install, args)
+ 			}
++			if tc.install && !strings.HasPrefix(string(args), "update\ninstall ") {
++				t.Fatalf("must refresh APT before installing into a guest without lists: %s", args)
++			}
+ 			for _, pkg := range []string{" gnome-keyring", " libglib2.0-bin"} {
+ 				if tc.install && !strings.Contains(string(args), pkg) {
+ 					t.Fatalf("install lacks%s: %s", pkg, args)
