@@ -115,6 +115,10 @@ in
 buildGo {
   pname = "claude-cage-server";
   inherit version src;
+  patches = [
+    ./recover-container-network.patch
+    ./refresh-guest-apt.patch
+  ];
   vendorHash = "sha256-at9/295hG52ZRvyb3eal9Q6NPso1RqNujS5jr7M+KTE=";
   nativeBuildInputs = [
     gnumake
@@ -135,7 +139,7 @@ buildGo {
 
   checkPhase = ''
     runHook preCheck
-    go test -v ./internal/cage ./internal/workbench -run 'TestBrowserLanguage|Test.*AuthBrowser|Test.*PhoneBrowser'
+    go test -v ./internal/cage ./internal/workbench -run 'TestBrowserLanguage|Test.*AuthBrowser|TestGuestServicesInstallAccountBrowserKeyringTools|TestRecoverContainerNetwork'
     runHook postCheck
   '';
 
