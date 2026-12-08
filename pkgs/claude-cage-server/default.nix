@@ -1,48 +1,168 @@
 {
   lib,
-  stdenv,
+  stdenvNoCC,
+  fetchFromGitHub,
   fetchurl,
-  binutils,
+  buildGo127Module,
+  go_1_27,
+  buildNpmPackage,
+  fetchNpmDeps,
+  nodejs_24,
+  python3,
+  gnumake,
+  gzip,
   zstd,
+  binutils,
 }:
 
 let
   sources = lib.importJSON ./sources.json;
+  version = "${sources.version}-unstable-${builtins.substring 0 7 sources.revision}";
+  src = fetchFromGitHub {
+    owner = "Lee-xeo";
+    repo = "Claude-Cage";
+    rev = sources.revision;
+    hash = sources.sha256;
+  };
+
+  # The separate guest Tailscale module requires at least Go 1.27.3.
+  go = go_1_27.overrideAttrs (_: {
+    version = "1.27.4";
+    src = fetchurl {
+      url = "https://go.dev/dl/go1.27.4.src.tar.gz";
+      hash = "sha256-c8+4VxrsDAEXdofbhxY9Rqog6XeWcncokaoXZU2aYJk=";
+    };
+  });
+  buildGo = buildGo127Module.override { inherit go; };
+
+  web = buildNpmPackage {
+    pname = "claude-cage-web";
+    inherit version src;
+    nodejs = nodejs_24;
+    npmRoot = "ui";
+    buildPhase = ''
+      runHook preBuild
+      npm --prefix ui run build
+      runHook postBuild
+    '';
+    npmDeps = fetchNpmDeps {
+      inherit src;
+      sourceRoot = "source/ui";
+      hash = "sha256-keBNS70pTbYpydn2BBFn0CNGpKke/9K99N4AKdF6g0c=";
+    };
+    nativeBuildInputs = [ python3 ];
+    postPatch = ''
+      substituteInPlace ui/scripts/prepare-vnc.mjs \
+        --replace-fail '"uv",' '"python3",' \
+        --replace-fail '"run", "python", ' ""
+    '';
+    installPhase = ''
+      runHook preInstall
+      cp -R internal/workbench/web "$out"
+      runHook postInstall
+    '';
+  };
+
+  tailnet =
+    arch:
+    buildGo {
+      pname = "claude-cage-tailnet-${arch}";
+      inherit version src;
+      modRoot = "tools/tailnet";
+      vendorHash = "sha256-LKxrAa7uaNz1jtUxcI+QKEdSqbW4lnHV9HxrgHnl8G4=";
+      env = {
+        GOOS = "linux";
+        GOARCH = arch;
+        CGO_ENABLED = "0";
+      };
+      doCheck = false;
+      buildPhase = ''
+        runHook preBuild
+        go build -trimpath -ldflags '-s -w' -o cage-tailnet .
+        runHook postBuild
+      '';
+      installPhase = ''
+        runHook preInstall
+        cp cage-tailnet "$out"
+        runHook postInstall
+      '';
+    };
+
+  # The proxy-core manifest is unchanged from the official Linux release.
+  coreFrom = stdenvNoCC.mkDerivation {
+    pname = "claude-cage-release-core";
+    version = "0.2.5";
+    src = fetchurl {
+      url = "https://github.com/Lee-xeo/Claude-Cage/releases/download/v0.2.5/Cage-0.2.5-linux-amd64.deb";
+      sha256 = "09cf316778b2daf1d3ed9c1ed07488854e1ad425b506393939d1177757e8cfcf";
+    };
+    nativeBuildInputs = [
+      binutils
+      zstd
+    ];
+    dontUnpack = true;
+    dontStrip = true;
+    installPhase = ''
+      runHook preInstall
+      ar p "$src" data.tar.zst | tar -I zstd -x ./usr/lib/claude-cage/mihomo ./usr/lib/claude-cage/licenses/mihomo
+      install -Dm755 usr/lib/claude-cage/mihomo "$out/bin/mihomo"
+      mkdir -p "$out/share/licenses"
+      cp -R usr/lib/claude-cage/licenses/mihomo "$out/share/licenses/"
+      runHook postInstall
+    '';
+  };
 in
-stdenv.mkDerivation {
+buildGo {
   pname = "claude-cage-server";
-  inherit (sources) version;
-  src = fetchurl { inherit (sources) url sha256; };
+  inherit version src;
+  vendorHash = "sha256-at9/295hG52ZRvyb3eal9Q6NPso1RqNujS5jr7M+KTE=";
   nativeBuildInputs = [
-    binutils
-    zstd
+    gnumake
+    python3
+    gzip
   ];
-  dontUnpack = true;
-  dontStrip = true;
+  env.CGO_ENABLED = "0";
+
+  buildPhase = ''
+    runHook preBuild
+    cp -R ${web}/. internal/workbench/web/
+    gzip -n -c ${tailnet "amd64"} > internal/tailnetassets/assets/cage-tailnet-linux-amd64.gz
+    gzip -n -c ${tailnet "arm64"} > internal/tailnetassets/assets/cage-tailnet-linux-arm64.gz
+    make assets
+    make -o cage-ui -o assets -o tailnet-assets cage VERSION=${version}
+    runHook postBuild
+  '';
+
+  checkPhase = ''
+    runHook preCheck
+    go test -v ./internal/cage ./internal/workbench -run 'TestBrowserLanguage|Test.*AuthBrowser|Test.*PhoneBrowser'
+    runHook postCheck
+  '';
 
   installPhase = ''
     runHook preInstall
-    ar p "$src" data.tar.zst | tar --zstd -x
-    app=usr/lib/claude-cage
-    test "$(cat "$app/VERSION")" = ${lib.escapeShellArg sources.version}
-    install -Dm755 "$app/cage" "$out/lib/claude-cage/cage"
-    install -Dm755 "$app/mihomo" "$out/lib/claude-cage/mihomo"
+    install -Dm755 _output/bin/cage "$out/lib/claude-cage/cage"
+    ln -s ${coreFrom}/bin/mihomo "$out/lib/claude-cage/mihomo"
     mkdir -p "$out/bin" "$out/share/licenses/claude-cage"
     ln -s ../lib/claude-cage/cage "$out/bin/claude-cage-server"
-    cp -R "$app/licenses/." "$out/share/licenses/claude-cage/"
+    cp LICENSE NOTICE THIRD_PARTY_LICENSES "$out/share/licenses/claude-cage/"
+    ln -s ${coreFrom}/share/licenses/mihomo "$out/share/licenses/claude-cage/mihomo"
     runHook postInstall
   '';
 
   doInstallCheck = true;
   installCheckPhase = ''
     runHook preInstallCheck
-    test "$("$out/bin/claude-cage-server" --version)" = ${lib.escapeShellArg sources.version}
+    test "$("$out/bin/claude-cage-server" --version)" = ${lib.escapeShellArg version}
     "$out/bin/claude-cage-server" verify-web-assets
     "$out/lib/claude-cage/mihomo" -v
     runHook postInstallCheck
   '';
 
-  passthru.upstreamRevision = sources.revision;
+  passthru = {
+    upstreamRevision = sources.revision;
+    inherit web tailnet;
+  };
 
   meta = {
     description = "Headless Claude Cage control server with the upstream web workbench";
@@ -53,6 +173,5 @@ stdenv.mkDerivation {
     ];
     mainProgram = "claude-cage-server";
     platforms = [ "x86_64-linux" ];
-    sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
   };
 }
