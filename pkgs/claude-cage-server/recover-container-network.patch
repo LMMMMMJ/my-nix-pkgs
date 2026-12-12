@@ -1,0 +1,103 @@
+diff --git a/internal/workbench/container_network.go b/internal/workbench/container_network.go
+new file mode 100644
+index 0000000..8a92400
+--- /dev/null
++++ b/internal/workbench/container_network.go
+@@ -0,0 +1,36 @@
++package workbench
++
++import (
++	"fmt"
++
++	"github.com/Lee-xeo/Claude-Cage/internal/containerenv"
++)
++
++// A service restart can reap the network worker while leaving rootless Docker
++// and its guest running. Restore the closed gate before proxy activation or
++// component updates ask the gate to revoke the previous authorization.
++func (s *Server) recoverContainerNetwork() error {
++	if !containerenv.Configured(s.profile) {
++		return nil
++	}
++	environment, err := containerenv.Load(s.profile)
++	if err != nil {
++		return err
++	}
++	state, err := environment.State(s.operationContext())
++	if err != nil {
++		return err
++	}
++	if !containerNetworkNeedsRecovery(state) {
++		return nil
++	}
++	s.setMessage("正在恢复容器网络控制器…")
++	if err := s.runCage("container-runtime", "start"); err != nil {
++		return fmt.Errorf("恢复容器网络控制器失败: %w", err)
++	}
++	return nil
++}
++
++func containerNetworkNeedsRecovery(state containerenv.State) bool {
++	return state.Running && !state.Ready && state.MountsReady && state.ResourcesVerified
++}
+diff --git a/internal/workbench/container_network_test.go b/internal/workbench/container_network_test.go
+new file mode 100644
+index 0000000..a95b18f
+--- /dev/null
++++ b/internal/workbench/container_network_test.go
+@@ -0,0 +1,27 @@
++package workbench
++
++import (
++	"testing"
++
++	"github.com/Lee-xeo/Claude-Cage/internal/containerenv"
++)
++
++func TestRecoverContainerNetworkOnlyForRunningConstrainedGuest(t *testing.T) {
++	for _, tc := range []struct {
++		name  string
++		state containerenv.State
++		want  bool
++	}{
++		{"running guest lost its network worker", containerenv.State{Running: true, MountsReady: true, ResourcesVerified: true}, true},
++		{"healthy running guest", containerenv.State{Running: true, Ready: true, MountsReady: true, ResourcesVerified: true}, false},
++		{"stopped guest", containerenv.State{}, false},
++		{"mounts require repair", containerenv.State{Running: true, ResourcesVerified: true}, false},
++		{"resources require repair", containerenv.State{Running: true, MountsReady: true}, false},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			if got := containerNetworkNeedsRecovery(tc.state); got != tc.want {
++				t.Fatalf("recover=%t, want %t", got, tc.want)
++			}
++		})
++	}
++}
+diff --git a/internal/workbench/environment_versions.go b/internal/workbench/environment_versions.go
+index 03bf28b..465e3da 100644
+--- a/internal/workbench/environment_versions.go
++++ b/internal/workbench/environment_versions.go
+@@ -198,6 +198,9 @@ func (s *Server) synchronizeEnvironment() error {
+ 	if recovering {
+ 		message = "组件清单缺失或更新中断，正在恢复环境组件，外网保持关闭"
+ 	}
++	if err := s.recoverContainerNetwork(); err != nil {
++		return err
++	}
+ 	if err := s.closeProxyGate(message); err != nil {
+ 		return err
+ 	}
+diff --git a/internal/workbench/runtime.go b/internal/workbench/runtime.go
+index d3ea50d..7ef937e 100644
+--- a/internal/workbench/runtime.go
++++ b/internal/workbench/runtime.go
+@@ -493,6 +493,9 @@ func (s *Server) startEnvironmentDisk(syncTimezone, rebuild bool) error {
+ 		_ = s.closeProxyGate(err.Error())
+ 		return err
+ 	}
++	if err := s.recoverContainerNetwork(); err != nil {
++		return err
++	}
+ 	{
+ 		p, e := managedproxy.Load(s.profile)
+ 		if e != nil {
