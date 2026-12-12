@@ -117,7 +117,6 @@ buildGo {
   inherit version src;
   patches = [
     ./recover-container-network.patch
-    ./refresh-guest-apt.patch
   ];
   vendorHash = "sha256-at9/295hG52ZRvyb3eal9Q6NPso1RqNujS5jr7M+KTE=";
   nativeBuildInputs = [
