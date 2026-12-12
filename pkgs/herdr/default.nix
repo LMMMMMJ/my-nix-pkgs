@@ -15,6 +15,8 @@
 }:
 
 let
+  previewId = "2026-12-05-47171967debc";
+
   # 与官方 nix/package.nix 相同，预先提供 libghostty-vt 的 Zig 依赖。
   zigDeps = callPackage ./build.zig.zon.nix {
     name = "herdr-libghostty-vt-zig-cache";
@@ -31,16 +33,16 @@ let
 in
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "herdr";
-  version = "0.9.5";
+  version = "0.9.5-preview.${previewId}";
 
   src = fetchFromGitHub {
     owner = "herdrdev";
     repo = "herdr";
-    rev = "2ecf19a92fc3a7fff75b6ce3655ef04f4625ec01";
-    hash = "sha256-N7e7oCKxeCoxek6UT8Lweq16rSsQQi34QMb7C2iNpm8=";
+    rev = "47171967debcccb0d1997e645df6247261b3cbaa";
+    hash = "sha256-/d6+F42UJUE9KX0eTnCTJaJ5oelDofTupuSzmvg5szI=";
   };
 
-  cargoHash = "sha256-a6DgQodo+qa5yg/d+yMfsM9EUv2LQRFrqZgmwgVxggE=";
+  cargoHash = "sha256-hppCIcIEAbefGYz1PgHmGuwCcnsr5iS9WtjTA+gCI2M=";
 
   nativeBuildInputs = [
     git
@@ -52,6 +54,9 @@ rustPlatform.buildRustPackage (finalAttrs: {
   ];
 
   env = {
+    HERDR_BUILD_CHANNEL = "preview";
+    HERDR_BUILD_ID = previewId;
+    HERDR_BUILD_COMMIT = finalAttrs.src.rev;
     LIBGHOSTTY_VT_OPTIMIZE = "ReleaseFast";
     LIBGHOSTTY_VT_SIMD = "true";
     LIBGHOSTTY_VT_ZIG_SYSTEM_DIR = zigDeps;
@@ -80,7 +85,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
   meta = {
     description = "Terminal workspace manager for AI coding agents";
     homepage = "https://herdr.dev";
-    changelog = "https://github.com/herdrdev/herdr/releases/tag/v${finalAttrs.version}";
+    changelog = "https://github.com/herdrdev/herdr/releases/tag/preview-${previewId}";
     license = lib.licenses.asl20;
     mainProgram = "herdr";
     platforms = lib.platforms.linux ++ lib.platforms.darwin;
