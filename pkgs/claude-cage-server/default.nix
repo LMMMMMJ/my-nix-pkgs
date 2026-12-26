@@ -13,11 +13,13 @@
   gzip,
   zstd,
   binutils,
+  coreutils,
+  openssh,
 }:
 
 let
   sources = lib.importJSON ./sources.json;
-  version = "${sources.version}-unstable-${builtins.substring 0 7 sources.revision}";
+  inherit (sources) version;
   src = fetchFromGitHub {
     owner = "Lee-xeo";
     repo = "Claude-Cage";
@@ -48,17 +50,17 @@ let
     npmDeps = fetchNpmDeps {
       inherit src;
       sourceRoot = "source/ui";
-      hash = "sha256-keBNS70pTbYpydn2BBFn0CNGpKke/9K99N4AKdF6g0c=";
+      hash = "sha256-osgu8mfwf+rtFNxzgWFF68NVB6pth9cTqTg4ZsgZ4VU=";
     };
     nativeBuildInputs = [ python3 ];
     postPatch = ''
       substituteInPlace ui/scripts/prepare-vnc.mjs \
         --replace-fail '"uv",' '"python3",' \
-        --replace-fail '"run", "python", ' ""
+        --replace-fail '"run", "--no-project", "python", ' ""
     '';
     installPhase = ''
       runHook preInstall
-      cp -R internal/workbench/web "$out"
+      cp -R internal/desktopclient/web "$out"
       runHook postInstall
     '';
   };
@@ -88,13 +90,13 @@ let
       '';
     };
 
-  # The proxy-core manifest is unchanged from the official Linux release.
+  # Use the proxy core and corresponding notices from the same upstream release.
   coreFrom = stdenvNoCC.mkDerivation {
     pname = "claude-cage-release-core";
-    version = "0.2.5";
+    inherit version;
     src = fetchurl {
-      url = "https://github.com/Lee-xeo/Claude-Cage/releases/download/v0.2.5/Cage-0.2.5-linux-amd64.deb";
-      sha256 = "09cf316778b2daf1d3ed9c1ed07488854e1ad425b506393939d1177757e8cfcf";
+      url = "https://github.com/Lee-xeo/Claude-Cage/releases/download/v${version}/Cage-${version}-linux-amd64.deb";
+      sha256 = sources.linuxAmd64DebSha256;
     };
     nativeBuildInputs = [
       binutils
@@ -117,8 +119,14 @@ buildGo {
   inherit version src;
   patches = [
     ./recover-container-network.patch
+    ./nix-sandbox-tests.patch
   ];
-  vendorHash = "sha256-at9/295hG52ZRvyb3eal9Q6NPso1RqNujS5jr7M+KTE=";
+  postPatch = ''
+    substituteInPlace internal/cage/guest_services_dependencies_test.go \
+      --replace-fail "/usr/bin/env" "${lib.getExe' coreutils "env"}"
+  '';
+  nativeCheckInputs = [ openssh ];
+  vendorHash = "sha256-mJZM/aXXSgdmsyQ0nYc0dHXNevTwv5QE7gbCYGywg3I=";
   nativeBuildInputs = [
     gnumake
     python3
@@ -128,7 +136,7 @@ buildGo {
 
   buildPhase = ''
     runHook preBuild
-    cp -R ${web}/. internal/workbench/web/
+    cp -R ${web}/. internal/desktopclient/web/
     gzip -n -c ${tailnet "amd64"} > internal/tailnetassets/assets/cage-tailnet-linux-amd64.gz
     gzip -n -c ${tailnet "arm64"} > internal/tailnetassets/assets/cage-tailnet-linux-arm64.gz
     make assets
@@ -138,7 +146,7 @@ buildGo {
 
   checkPhase = ''
     runHook preCheck
-    go test -v ./internal/cage ./internal/workbench -run 'TestBrowserLanguage|Test.*AuthBrowser|TestGuestServicesInstallAccountBrowserKeyringTools|TestRecoverContainerNetwork'
+    go test -v ./internal/cage ./internal/containerenv ./internal/workbench -run 'TestBrowserLanguage|Test.*AuthBrowser|TestGuestServicesInstallAccountBrowserKeyringTools|TestGuestAPTInstallStepsRefreshIndexesAndPreserveStdin|TestContainerRecoveryRequiresMissingWorkerAndVerifiedIsolation|TestComponentUpdateAfterControllerHandoff'
     runHook postCheck
   '';
 

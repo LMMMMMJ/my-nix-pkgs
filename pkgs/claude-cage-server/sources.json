@@ -1,5 +1,6 @@
 {
-  "version": "0.2.5",
-  "revision": "3031b31bc410fdef974c0a7015a67b7d25223a7d",
-  "sha256": "sha256-Chl8/eINwtXDlDQnx1MIsQG5HXaazgi2yDnqgtyb3TQ="
+  "version": "0.2.9",
+  "revision": "f39d63bc704663969970783bc28947da7357ab8a",
+  "sha256": "sha256-+YI8r/l72g0nJp2SmPnKKEzlkUDdzjl76zIKtw+T8VY=",
+  "linuxAmd64DebSha256": "eb625fd04d294ea04ef852dc6fb35783cab14378f66885297f9d6ebccab1fbe1"
 }
