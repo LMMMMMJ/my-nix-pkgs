@@ -87,6 +87,7 @@
           claude-cage-engine = final.callPackage ./pkgs/claude-cage-engine { };
           collie = final.callPackage ./pkgs/collie { };
           herdr-core = final.callPackage ./pkgs/herdr-core { };
+          herdr-migrate = final.callPackage ./pkgs/herdr-migrate { };
           herdr = let
             toolchain = (inputs.rust-overlay.lib.mkRustBin { } final).stable."1.96.1".minimal;
           in final.callPackage ./pkgs/herdr {
@@ -143,7 +144,7 @@
           temporalio = pkgs.python3Packages.temporalio;
           flash-attn = pkgs.python3Packages.flash-attn;
         } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-          inherit (pkgs) herdr-ssh-shell herdr-core;
+          inherit (pkgs) herdr-ssh-shell herdr-core herdr-migrate;
         } // pkgs.lib.optionalAttrs (system == "x86_64-linux") {
           inherit (pkgs) ruijie-sslvpn-cli rqdata-proxy-tools claude-cage-server claude-cage-engine;
         };

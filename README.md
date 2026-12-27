@@ -17,6 +17,7 @@
 - `collie` - 通过 Tailscale 在手机上访问终端 Agent，包含完整网页资源
 - `herdr` - 管理终端工作区和 Agent 会话，使用 Rust 和 Zig 从源码构建
 - `herdr-core` - Herdr App 使用的独立终端运行时，提供 `hc` 和 `herdr-core`（Linux）
+- `herdr-migrate` - [迁移 TUI 窗口和空闲会话到 Core](docs/herdr-core.md)（Linux）
 - `herdr-ssh-shell` - SSH 远程命令使用 Bash，交互登录继续使用 fish；修复 HerdrChat 的 Codex launcher 安装，见[说明](docs/herdrchat-ssh.md)
 - `tailscale` - 私有网络客户端和 daemon，复用 nixpkgs 打包逻辑并固定发布版本
 - `collie-tailscale` - 连接当前用户的 Collie Tailscale socket，不操作系统级 daemon
